@@ -10,6 +10,7 @@ Play: https://giorginolab-games.github.io/palimgrille/
 - Masks can share cells where their letters agree: None, Some or Many.
 - Fit the grid to the texts, after about a second of optimizing how they overlap.
 - Copy the grid and short mask codes for recipients, and read a grid you received.
+- Save an A4 PDF of the grid, and one with a cut-out page per mask at the same scale.
 - Copy the full puzzle, clear texts included, as JSON and restore it later.
 
 Spaces, punctuation and accents are dropped. Readouts run left to right, top to bottom.

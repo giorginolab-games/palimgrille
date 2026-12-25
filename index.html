@@ -2,7 +2,7 @@
 <!-- Copyright 2026 Toni Giorgino - GiorginoLab. SPDX-License-Identifier: Apache-2.0 -->
 <html lang="en"><head><meta charset="utf-8">
 <title>Palimgrille</title>
-<meta name="claude:search" content="A cipher generator that hides several messages in one grid of letters, each read through its own mask with holes. Set the number of messages, the grid size and the texts, then lay each mask over the grid, copy it, or read a pasted grid with a mask code. Copy the full puzzle, texts included, and restore it later. Bright yellow page with coloured cut-out cards. Also known as a Cardan grille, grille cipher or multi-message mask cipher.">
+<meta name="claude:search" content="A cipher generator that hides several messages in one grid of letters, each read through its own mask with holes. Set the number of messages, the grid size and the texts, then lay each mask over the grid, copy it, or read a pasted grid with a mask code. Copy the full puzzle, texts included, and restore it later. Save printable PDFs of the grid and of cut-out masks. Bright yellow page with coloured cut-out cards. Also known as a Cardan grille, grille cipher or multi-message mask cipher.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@700&family=Familjen+Grotesk:wght@400;500;700&display=swap">
 <style>
@@ -70,6 +70,8 @@ button:disabled{opacity:.55;cursor:default}.row{display:flex;flex-wrap:wrap;gap:
 <p id="out" aria-live="polite"></p>
 <p id="info"></p><p id="code"></p>
 <div class="row"><button id="cg">Copy grid</button><button id="cm">Copy mask code</button><button id="ca">Copy grid and masks</button></div>
+<div class="row"><button id="pg">Grid PDF</button><button id="pm">Masks PDF</button></div>
+<p style="font-size:14px">Print both at the same scale (A4). Cut out each mask and its holes, then lay it on the grid's frame.</p>
 <p id="said" role="status" style="min-height:1.5em"></p>
 </section>
 </div>
@@ -229,6 +231,50 @@ function unpack(t){
   });
   return{n:d.texts.length,rows:d.rows,cols:d.cols,ov:[0,3,60].includes(d.shared)?d.shared:3,texts:d.texts,grid,masks};
 }
+// Printable A4 pages, written directly as PDF with vector shapes and the built-in Courier Bold.
+// Grid and masks share one layout, so a printed mask lies exactly on the grid's frame.
+const PW=595.28,PH=841.89,MM=72/25.4,f2=x=>+x.toFixed(2);
+function layout(R,C){
+  const s=Math.min(20*MM,170*MM/C,200*MM/R),pad=5*MM,w=C*s+2*pad,h=R*s+2*pad,x=(PW-w)/2,y=(PH-h)/2;
+  return{s,x,y,w,h,cell:i=>[x+pad+i%C*s,y+h-pad-(Math.floor(i/C)+1)*s]};
+}
+const ascii=(t,x,y,z)=>`BT /F2 ${z} Tf ${f2(x)} ${f2(y)} Td (${t.replace(/[()\\]/g,'\\$&')}) Tj ET\n`;
+// glyph(ch) returns {size,hex} with grey pixels, for grids with letters outside A-Z and 0-9.
+function gridPage(grid,R,C,glyph){
+  const L=layout(R,C),z=L.s*.62,images=new Map();
+  // One odd letter puts them all through glyph(), so that no letter stands out by its style.
+  const plain=grid.every(c=>/^[A-Z0-9]$/.test(c));
+  let o=`0 g 0 G 1 w ${f2(L.x)} ${f2(L.y)} ${f2(L.w)} ${f2(L.h)} re S\n`;
+  grid.forEach((ch,i)=>{
+    const[x,y]=L.cell(i);
+    if(plain){o+=`BT /F1 ${f2(z)} Tf ${f2(x+L.s/2-z*.3)} ${f2(y+L.s/2-z*.29)} Td (${ch}) Tj ET\n`;return}
+    if(!images.has(ch))images.set(ch,{name:'G'+images.size,...glyph(ch)});
+    o+=`q ${f2(L.s*.9)} 0 0 ${f2(L.s*.9)} ${f2(x+L.s*.05)} ${f2(y+L.s*.05)} cm /${images.get(ch).name} Do Q\n`;
+  });
+  return{content:o+ascii('Grid - this side up',L.x,L.y+L.h+8,10),images:[...images.values()]};
+}
+function maskPage(p,k,R,C,color){
+  const L=layout(R,C),n=parseInt(color.slice(1),16),rgb=[n>>16,n>>8&255,n&255].map(v=>f2(1-(1-v/255)*.3)).join(' ');
+  // Holes are smaller than cells: the strips between them hold the card together once cut.
+  const g=L.s*.1,hs=L.s-2*g;
+  let o=`0 G .7 w ${rgb} rg ${f2(L.x)} ${f2(L.y)} ${f2(L.w)} ${f2(L.h)} re B\n1 g\n`;
+  for(const i of p){const[x,y]=L.cell(i);o+=`${f2(x+g)} ${f2(y+g)} ${f2(hs)} ${f2(hs)} re B\n`}
+  return{content:o+'0 g\n'+ascii(`Mask ${k+1} - this side up`,L.x+6,L.y+L.h-10,8)+ascii('Cut along the outer frame and cut out the white squares.',L.x,L.y-16,9),images:[]};
+}
+function pdf(pages,title){
+  const objs=[],add=s=>objs.push(s),stream=(d,s)=>add(`<< ${d}/Length ${s.length} >>\nstream\n${s}\nendstream`);
+  add('<< /Type /Catalog /Pages 2 0 R >>');add('');
+  add('<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold >>');add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
+  add(`<< /Title (${title}) /Creator (Palimgrille by Toni Giorgino - GiorginoLab) >>`);
+  const kids=pages.map(({content,images})=>{
+    const xo=images.map(m=>`/${m.name} ${stream(`/Type /XObject /Subtype /Image /Width ${m.size} /Height ${m.size} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /ASCIIHexDecode `,m.hex+'>')} 0 R`).join(' ');
+    const c=stream('',content);
+    return add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PW} ${PH}] /Contents ${c} 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << ${xo} >> >> >>`);
+  });
+  objs[1]=`<< /Type /Pages /Kids [${kids.map(k=>k+' 0 R').join(' ')}] /Count ${kids.length} >>`;
+  let out='%PDF-1.4\n';const at=objs.map((s,i)=>{const a=out.length;out+=`${i+1} 0 obj\n${s}\nendobj\n`;return a}),x=out.length;
+  return out+`xref\n0 ${objs.length+1}\n0000000000 65535 f \n${at.map(a=>String(a).padStart(10,'0')+' 00000 n \n').join('')}trailer\n<< /Size ${objs.length+1} /Root 1 0 R /Info 5 0 R >>\nstartxref\n${x}\n%%EOF\n`;
+}
 /*end*/
 const $=i=>document.getElementById(i),KEY='palimgrille';
 const C=['#c93420','#1b5fae','#7a2f86','#0b7268','#b3246b','#5b4a1f','#3f46b5','#9a4a00','#2f6b2a','#474747','#8b1e3f','#006d8f'];
@@ -262,7 +308,7 @@ function draw(){
   $('err').textContent=ok?'':Math.max(...ls)>M?`The longest message has ${Math.max(...ls)} letters but the grid has ${M} cells. Make the grid larger or shorten it.`
     :`Couldn't fit ${sum} letters into ${M} cells. ${S.ov?'Make the grid larger.':'Make the grid larger or allow shared letters.'}`;
   $('tabs').innerHTML=`<button data-t="-1" aria-pressed="${S.view<0}">No mask</button>`+live().map((_,i)=>`<button data-c data-t="${i}" style="--c:${C[i]}" aria-pressed="${S.view===i}" aria-label="Mask ${i+1}">${i+1}</button>`).join('');
-  ['cg','cm','ca','cp'].forEach(i=>$(i).disabled=!ok);
+  ['cg','cm','ca','cp','pg','pm'].forEach(i=>$(i).disabled=!ok);
   $('cm').hidden=S.view<0;
   const use=Array(M).fill(0);S.masks.forEach(m=>m.forEach(i=>use[i]++));
   const m=ok&&S.view>=0?S.masks[S.view]:null,set=new Set(m||[]),g=$('grid');
@@ -328,6 +374,27 @@ $('rs').onclick=()=>{
   }catch(e){$('bsaid').textContent=e.message}
 };
 $('un').onclick=()=>{if(!prev)return;load(prev);if(!S.grid)make();prev=null;$('un').hidden=true;$('bsaid').textContent='The previous puzzle is back.'};
+// Inside claude.ai a page saves files through the downloads capability; elsewhere an ordinary download works.
+let saver=null;const hosted=!!window.claude?.use;
+if(hosted)window.claude.use('downloads').then(d=>saver=d).catch(()=>{});
+async function savePdf(text,filename){
+  const data=new Blob([text],{type:'application/pdf'});
+  if(hosted){
+    if(!saver){$('said').textContent='Saving files is not available in this view. Try again in a moment, or open the page on its own.';return}
+    try{await saver.save({filename,data});$('said').textContent=filename+' saved.'}catch{$('said').textContent='The PDF was not saved.'}
+    return;
+  }
+  const a=document.createElement('a'),u=URL.createObjectURL(data);a.href=u;a.download=filename;document.body.append(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(u),60000);$('said').textContent=filename+' is downloading.';
+}
+function glyph(ch){
+  const size=160,c=document.createElement('canvas');c.width=c.height=size;const x=c.getContext('2d');
+  x.fillStyle='#fff';x.fillRect(0,0,size,size);x.fillStyle='#000';x.textAlign='center';x.textBaseline='middle';x.font='bold 110px "Courier Prime","Courier New",monospace';x.fillText(ch,size/2,size/2);
+  const d=x.getImageData(0,0,size,size).data;let hex='';for(let i=0;i<d.length;i+=4)hex+=d[i].toString(16).padStart(2,'0');
+  return{size,hex};
+}
+$('pg').onclick=()=>{if(timer)make();if(S.grid)savePdf(pdf([gridPage(S.grid,S.rows,S.cols,glyph)],'Palimgrille grid'),'palimgrille-grid.pdf')};
+$('pm').onclick=()=>{if(timer)make();if(S.grid)savePdf(pdf(S.masks.map((m,k)=>maskPage(m,k,S.rows,S.cols,C[k])),'Palimgrille masks'),'palimgrille-masks.pdf')};
 for(const id of['rg','rm'])$(id).addEventListener('input',e=>{S[id]=e.target.value;read();save()});
 const hot=window.claude?.hot;
 const start=d=>{

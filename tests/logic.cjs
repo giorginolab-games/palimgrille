@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '../index.html'), 'utf8');
 const src = html.split('/*logic*/')[1].split('/*end*/')[0];
-const { build, pack, unpack, encode, decode, clean, packer, embed, shape } = new Function(src + ';return{build,pack,unpack,encode,decode,clean,packer,embed,shape}')();
+const { build, pack, unpack, encode, decode, clean, packer, embed, shape, gridPage, maskPage, pdf } = new Function(src + ';return{build,pack,unpack,encode,decode,clean,packer,embed,shape,gridPage,maskPage,pdf}')();
 
 const cases = [
   [['Meet me at midnight', 'The tree hides a key', 'Trust nobody here'], 8, 8],
@@ -54,5 +54,14 @@ for (const texts of [
   }
   console.log(`${msgs.flat().length} letters: minimum ${best}, found ${found.join(' ')}`);
   assert(Math.min(...found) <= best + 1);
+}
+// PDFs: every xref offset points at its object, one page per mask, one style of letters per grid.
+{
+  const glyph = () => ({ size: 1, hex: '00' }), x = build(['abc', 'cab'], 9, 0);
+  const g = pdf([gridPage(x.grid, 3, 3, glyph)], 'g'), m = pdf(x.masks.map((p, k) => maskPage(p, k, 3, 3, '#c93420')), 'm');
+  for (const f of [g, m]) [...f.matchAll(/^(\d{10}) 00000 n $/gm)].forEach((q, i) => assert(f.slice(+q[1]).startsWith(`${i + 1} 0 obj`)));
+  assert.match(m, /\/Count 2 /);
+  assert.equal((g.match(/\/F1 [\d.]+ Tf/g) || []).length, 9);
+  assert.doesNotMatch(gridPage([...'ABCDΣFGHI'], 3, 3, glyph).content, /\/F1/);
 }
 console.log('All tests passed');
