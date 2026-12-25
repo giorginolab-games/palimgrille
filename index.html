@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Palimgrille</title>
+<meta name="claude:search" content="A cipher generator that hides several messages in one grid of letters, each read through its own mask with holes. Set the number of messages, the grid size and the texts, then lay each mask over the grid, copy it, or read a pasted grid with a mask code. Copy the full puzzle, texts included, and restore it later. Bright yellow page with coloured cut-out cards. Also known as a Cardan grille, grille cipher or multi-message mask cipher.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@700&family=Familjen+Grotesk:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f7c62f,#2a2006);--ink:light-dark(#1c1810,#fbeec4);--paper:light-dark(#fffdf6,#f4ead0);--field:light-dark(#fffdf6,#3b2e0d);--deep:light-dark(#eab410,#1d1603);--line:light-dark(#1c181066,#fbeec466);--bad:light-dark(#8f1010,#ffb3a3);--card:#d23a22}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Familjen Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(16px,calc((100vw - 1200px)/2))}
+h1,h2{line-height:1.05;margin:0;font-weight:700;letter-spacing:-.02em}h1{font-size:clamp(32px,5vw,46px)}h2{font-size:26px}
+p{margin:6px 0 0;max-width:66ch}
+button,input,textarea{font:inherit;color:inherit}
+button{min-height:44px;padding:0 16px;border:1.5px solid var(--ink);border-radius:6px;background:transparent;font-weight:500;cursor:pointer}
+button:hover{background:var(--field)}
+button.go{background:var(--ink);color:var(--bg)}
+textarea,input{width:100%;background:var(--field);border:1.5px solid var(--line);border-radius:6px;padding:9px 12px;font-size:16px}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+label{font-weight:500}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+.work{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:28px clamp(24px,4vw,56px);margin-top:24px;align-items:start}
+@media(max-width:680px){.work{grid-template-columns:minmax(0,1fr)}}
+.nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.nums input{text-align:center;font-weight:700;font-size:20px}
+.seg{display:flex;margin-top:4px}.seg button{flex:1;border-radius:0;margin-left:-1.5px;padding:0 6px}.seg button:first-child{border-radius:6px 0 0 6px;margin:0}.seg button:last-child{border-radius:0 6px 6px 0}
+[aria-pressed=true]{background:var(--ink)!important;color:var(--bg)}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.msg{margin-top:12px}.msg div{display:flex;justify-content:space-between;align-items:center;gap:8px}.msg i{display:inline-block;width:14px;height:14px;border-radius:3px;margin-right:8px;vertical-align:-1px}
+.msg textarea{display:block;resize:vertical;margin-top:4px}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.tabs button{min-width:44px;padding:0 12px}
+.tabs button[data-c]{background:var(--c)!important;color:#fff;border-color:transparent}.tabs button[data-c][aria-pressed=true]{outline:3px solid var(--ink);outline-offset:2px}
+.sheet{container-type:inline-size;background:var(--card);padding:clamp(10px,2.5vw,20px);border-radius:6px;box-shadow:7px 8px 0 var(--deep);transition:background .3s}
+.sheet.bare{background:var(--paper)}
+#grid{display:grid;font-family:"Courier Prime",monospace;font-weight:700;color:#1c1810}
+#grid span{aspect-ratio:1;display:grid;place-items:center;line-height:1;transition:background .3s,color .3s}
+.sheet:not(.bare) span{color:transparent;user-select:none}
+.sheet:not(.bare) span.h{background:#fffdf6;color:#1c1810;user-select:auto;box-shadow:inset 2px 2px 0 #0004}
+.sheet:not(.bare) span.s{background:#ffe07a}
+#out{font:700 20px/1.35 "Courier Prime",monospace;overflow-wrap:anywhere;margin-top:20px;max-width:none}
+#code{font:700 14px/1.5 "Courier Prime",monospace;overflow-wrap:anywhere;max-width:none}
+#err{color:var(--bad);font-weight:700}#err:empty,#code:empty{display:none}
+</style>
+<main class="band">
+<h1>Palimgrille</h1>
+<p>One grid of letters, many messages. Each mask uncovers a different one, read left to right, top to bottom.</p>
+<div class="work">
+<section aria-label="Settings">
+<div class="nums">
+<label>Messages<input id="n" type="number" inputmode="numeric" min="1" max="12"></label>
+<label>Rows<input id="rows" type="number" inputmode="numeric" min="2" max="20"></label>
+<label>Columns<input id="cols" type="number" inputmode="numeric" min="2" max="20"></label>
+</div>
+<div style="margin-top:14px"><label id="ovl">Shared letters</label>
+<div class="seg" id="ov" role="group" aria-labelledby="ovl"><button data-v="0">None</button><button data-v="3">Some</button><button data-v="60">Many</button></div></div>
+<div id="msgs"></div>
+<div class="row"><button class="go" id="gen">Generate again</button><button id="fit">Fit size to texts</button></div>
+<p id="err" role="alert"></p>
+<p style="font-size:14px">Sample texts to start with. Spaces, punctuation and accents are dropped. Any edit makes a new grid and new masks.</p>
+</section>
+<section aria-label="Grid and masks">
+<div class="tabs" id="tabs" role="group" aria-label="Mask over the grid"></div>
+<div class="sheet bare" id="sheet"><div id="grid"></div></div>
+<p id="out" aria-live="polite"></p>
+<p id="info"></p><p id="code"></p>
+<div class="row"><button id="cg">Copy grid</button><button id="cm">Copy mask code</button><button id="ca">Copy grid and masks</button></div>
+<p id="said" role="status" style="min-height:1.5em"></p>
+</section>
+</div>
+</main>
+<style>
+.read{background:var(--deep)}.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:20px 40px;margin-top:16px}
+.read textarea,.read input{font-family:"Courier Prime",monospace;margin-top:4px}
+#rout{font:700 24px/1.35 "Courier Prime",monospace;overflow-wrap:anywhere;margin-top:16px;max-width:none;min-height:1.35em}
+</style>
+<section class="band">
+<h2>Copy or restore the full puzzle</h2>
+<p>The copy holds the settings, the grid, every mask and the clear texts. Keep it for yourself: anyone who has it can read all the messages.</p>
+<div class="row"><button class="go" id="cp">Copy full puzzle</button></div>
+<label style="display:block;margin-top:18px">Restore from a copy<textarea id="bk" rows="5" spellcheck="false" autocomplete="off" placeholder="Paste a full puzzle here" style="margin-top:4px;font-family:'Courier Prime',monospace"></textarea></label>
+<div class="row"><button id="rs">Restore</button><button id="un" hidden>Undo restore</button></div>
+<p id="bsaid" role="status" style="min-height:1.5em"></p>
+</section>
+<section class="band read">
+<h2>Read a grid you received</h2>
+<div class="two"><label>Grid<textarea id="rg" rows="5" spellcheck="false" placeholder="Paste the letters"></textarea></label>
+<label>Mask code<input id="rm" spellcheck="false" autocomplete="off" placeholder="8x8:01a4…"></label></div>
+<p id="rout" aria-live="polite"></p>
+<p>This is a puzzle, not strong encryption. A mask reveals its message to anyone holding the grid, so send the two separately.</p>
+</section>
+<script>
+{
+/*logic*/
+const rnd=()=>{const a=new Uint32Array(1);crypto.getRandomValues(a);return a[0]/2**32};
+const clean=t=>Array.from(t.normalize('NFD').replace(/\p{M}/gu,'').toUpperCase().replace(/[^\p{L}\p{N}]/gu,''));
+const add=(a,b)=>{if(a<b)[a,b]=[b,a];return b===-Infinity?a:a+Math.log1p(Math.exp(b-a))};
+// Sample one placement of msg among all legal ones, in reading order.
+// W[i][j] = log weight of placing letters j.. in cells i..; reusing a matching cell weighs s, a free cell 1.
+function place(cells,msg,s){
+  const M=cells.length,L=msg.length,w=L+1,W=new Float64Array((M+1)*w).fill(-Infinity),ls=Math.log(s);
+  const cost=(i,j)=>cells[i]===null?0:cells[i]===msg[j]?ls:-Infinity;
+  for(let i=0;i<=M;i++)W[i*w+L]=0;
+  for(let i=M-1;i>=0;i--)for(let j=Math.max(0,L-(M-i));j<L;j++)W[i*w+j]=add(W[(i+1)*w+j],cost(i,j)+W[(i+1)*w+j+1]);
+  if(W[0]===-Infinity)return null;
+  const pos=[];
+  for(let i=0,j=0;j<L;i++){
+    const skip=W[(i+1)*w+j];
+    if(skip===-Infinity||rnd()<Math.exp(cost(i,j)+W[(i+1)*w+j+1]-W[i*w+j])){pos.push(i);j++}
+  }
+  return pos;
+}
+function build(texts,M,s){
+  const msgs=texts.map(clean),end=Date.now()+700;
+  if(msgs.some(m=>m.length>M))return null;
+  for(let t=0;t<80&&(t<1||Date.now()<end);t++){
+    const order=msgs.map((_,i)=>[rnd(),i]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
+    const cells=Array(M).fill(null),masks=[];let ok=true;
+    for(const k of order){
+      const p=place(cells,msgs[k],t&&s?s*4**Math.min(t,6):s);
+      if(!p){ok=false;break}
+      p.forEach((c,j)=>cells[c]=msgs[k][j]);masks[k]=p;
+    }
+    if(!ok){if(!s)return null;continue}
+    const pool=msgs.flat();
+    if(!pool.length||pool.some(c=>/[A-Z]/.test(c)))pool.push(...'ABCDEFGHIJKLMNOPQRSTUVWXYZ');
+    return{grid:cells.map(c=>c??pool[Math.floor(rnd()*pool.length)]),masks};
+  }
+  return null;
+}
+function encode(p,r,c){
+  const b=Array(Math.ceil(r*c/4)*4).fill(0);p.forEach(i=>b[i]=1);let h='';
+  for(let i=0;i<b.length;i+=4)h+=parseInt(b.slice(i,i+4).join(''),2).toString(16);
+  return r+'x'+c+':'+h;
+}
+function decode(code){
+  const m=/^(\d+)x(\d+):([0-9a-f]+)$/i.exec(code.replace(/\s/g,''));if(!m)return null;
+  const M=m[1]*m[2];if(m[3].length!==Math.ceil(M/4))return null;
+  const p=[];[...m[3]].forEach((h,i)=>{const v=parseInt(h,16);for(let b=0;b<4;b++)if(v&8>>b&&i*4+b<M)p.push(i*4+b)});
+  return{M,p};
+}
+// Full backup: settings, clear texts, grid and mask codes as JSON.
+function pack(S){
+  const rows=[];for(let r=0;r<S.rows;r++)rows.push(S.grid.slice(r*S.cols,(r+1)*S.cols).join(''));
+  return JSON.stringify({palimgrille:1,rows:S.rows,cols:S.cols,shared:S.ov,texts:S.texts.slice(0,S.n),grid:rows,masks:S.masks.map(m=>encode(m,S.rows,S.cols))},null,1);
+}
+// Returns the state to load, or throws an Error whose message is shown to the user.
+function unpack(t){
+  const no=m=>{throw new Error(m)},int=(v,a,b)=>Number.isInteger(v)&&v>=a&&v<=b;
+  let d;try{d=JSON.parse(t.slice(t.indexOf('{'),t.lastIndexOf('}')+1))}catch{no('This is not a complete puzzle copy. Paste all of it, from { to }.')}
+  if(d.palimgrille!==1)no('This is not a Palimgrille puzzle copy.');
+  if(!int(d.rows,2,20)||!int(d.cols,2,20))no('The grid size in this copy is not valid.');
+  if(!Array.isArray(d.texts)||!int(d.texts.length,1,12)||d.texts.some(x=>typeof x!=='string'))no('The texts in this copy are not valid.');
+  const M=d.rows*d.cols,grid=Array.isArray(d.grid)?Array.from(d.grid.join('')):[];
+  if(grid.length!==M)no(`The grid in this copy has ${grid.length} letters instead of ${M}.`);
+  if(!Array.isArray(d.masks)||d.masks.length!==d.texts.length)no('This copy does not have one mask for each text.');
+  const masks=d.masks.map((c,i)=>{
+    const m=decode(String(c));
+    if(!m||!String(c).startsWith(d.rows+'x'+d.cols+':'))no(`Mask ${i+1} in this copy is damaged.`);
+    if(m.p.map(q=>grid[q]).join('')!==clean(d.texts[i]).join(''))no(`Mask ${i+1} does not read out its text, so this copy was changed or damaged.`);
+    return m.p;
+  });
+  return{n:d.texts.length,rows:d.rows,cols:d.cols,ov:[0,3,60].includes(d.shared)?d.shared:3,texts:d.texts,grid,masks};
+}
+/*end*/
+const $=i=>document.getElementById(i),KEY='palimgrille';
+const C=['#c93420','#1b5fae','#7a2f86','#0b7268','#b3246b','#5b4a1f','#3f46b5','#9a4a00','#2f6b2a','#474747','#8b1e3f','#006d8f'];
+let S={n:3,rows:8,cols:8,ov:3,view:0,rg:'',rm:'',bk:'',grid:null,masks:[],
+  texts:['Meet me at midnight','The tree hides a key','Trust nobody here']},timer;
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
+const gridText=()=>{let o=[];for(let r=0;r<S.rows;r++)o.push(S.grid.slice(r*S.cols,(r+1)*S.cols).join(' '));return o.join('\n')};
+const live=()=>S.texts.slice(0,S.n);
+function fields(){
+  $('n').value=S.n;$('rows').value=S.rows;$('cols').value=S.cols;$('rg').value=S.rg;$('rm').value=S.rm;$('bk').value=S.bk;
+  while(S.texts.length<S.n)S.texts.push('');
+  $('msgs').innerHTML=live().map((_,i)=>`<div class="msg"><div><label for="t${i}"><i style="background:${C[i]}"></i>Message ${i+1}</label><small id="k${i}"></small></div><textarea id="t${i}" data-i="${i}" rows="1"></textarea></div>`).join('');
+  live().forEach((t,i)=>$('t'+i).value=t);
+}
+function counts(){live().forEach((t,i)=>{const l=clean(t).length;$('k'+i).textContent=l+(l===1?' letter':' letters')});
+  document.querySelectorAll('#ov button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.v===S.ov))}
+function make(){
+  clearTimeout(timer);timer=0;
+  const M=S.rows*S.cols,r=build(live(),M,S.ov);S.grid=r?.grid??null;S.masks=r?.masks??[];
+  if(S.view>=S.n)S.view=S.n-1;
+  draw();save();
+}
+function draw(){
+  counts();
+  const ok=!!S.grid,M=S.rows*S.cols,ls=live().map(t=>clean(t).length),sum=ls.reduce((a,b)=>a+b,0);
+  $('err').textContent=ok?'':Math.max(...ls)>M?`The longest message has ${Math.max(...ls)} letters but the grid has ${M} cells. Make the grid larger or shorten it.`
+    :`Couldn't fit ${sum} letters into ${M} cells. ${S.ov?'Make the grid larger.':'Make the grid larger or allow shared letters.'}`;
+  $('tabs').innerHTML=`<button data-t="-1" aria-pressed="${S.view<0}">No mask</button>`+live().map((_,i)=>`<button data-c data-t="${i}" style="--c:${C[i]}" aria-pressed="${S.view===i}" aria-label="Mask ${i+1}">${i+1}</button>`).join('');
+  ['cg','cm','ca','cp'].forEach(i=>$(i).disabled=!ok);
+  $('cm').hidden=S.view<0;
+  const use=Array(M).fill(0);S.masks.forEach(m=>m.forEach(i=>use[i]++));
+  const m=ok&&S.view>=0?S.masks[S.view]:null,set=new Set(m||[]),g=$('grid');
+  $('sheet').className='sheet'+(m?'':' bare');$('sheet').style.setProperty('--card',C[Math.max(0,S.view)]);
+  g.style.gridTemplateColumns=`repeat(${S.cols},minmax(0,1fr))`;g.style.fontSize=`calc(66cqw / ${S.cols})`;
+  if(g.children.length!==M)g.replaceChildren(...Array.from({length:M},()=>document.createElement('span')));
+  for(let i=0;i<M;i++){const e=g.children[i];e.textContent=ok?S.grid[i]:'';e.className=set.has(i)?(use[i]>1?'h s':'h'):''}
+  $('out').textContent=m?m.map(i=>S.grid[i]).join(''):'';
+  const sh=m?m.filter(i=>use[i]>1).length:0,used=use.filter(Boolean).length;
+  $('info').textContent=!ok?'':m?`${m.length} holes, ${sh} shared with another mask${sh?' (yellow)':''}.`:`${sum} message letters sit in ${used} cells. The other ${M-used} are random filler.`;
+  $('code').textContent=m?encode(m,S.rows,S.cols):'';
+}
+function read(){
+  const g=clean(S.rg),d=decode(S.rm);
+  $('rout').textContent=!S.rg.trim()||!S.rm.trim()?'':!d?'That mask code is incomplete or mistyped.':d.M!==g.length?`The mask is for ${d.M} cells, but the grid has ${g.length} letters.`:d.p.map(i=>g[i]).join('');
+}
+const copy=async(t,w,o='said')=>{try{await navigator.clipboard.writeText(t);$(o).textContent=w+' copied.';return true}catch{$(o).textContent='Copying was blocked. Select the text and copy it by hand.'}};
+const later=()=>{clearTimeout(timer);timer=setTimeout(make,250)};
+for(const id of['n','rows','cols']){
+  $(id).addEventListener('input',e=>{const v=Math.floor(+e.target.value),x=e.target;if(!x.value||v<+x.min||v>+x.max)return;S[id]=v;if(id==='n')fields();make()});
+  $(id).addEventListener('change',e=>{const x=e.target;S[id]=Math.min(+x.max,Math.max(+x.min,Math.floor(+x.value)||S[id]));if(id==='n')fields();else x.value=S[id];if(S.masks.length!==S.n||S.grid?.length!==S.rows*S.cols)make()});
+}
+$('msgs').addEventListener('input',e=>{S.texts[e.target.dataset.i]=e.target.value;counts();later()});
+$('ov').addEventListener('click',e=>{const b=e.target.closest('button');if(b){S.ov=+b.dataset.v;make()}});
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.view=+b.dataset.t;draw();save();$('tabs').querySelector(`[data-t="${S.view}"]`).focus()});
+$('gen').onclick=make;
+$('fit').onclick=()=>{const ls=live().map(t=>clean(t).length),sum=ls.reduce((a,b)=>a+b,0);S.rows=S.cols=Math.min(20,Math.max(3,Math.ceil(Math.sqrt(sum*1.25))));$('rows').value=S.rows;$('cols').value=S.cols;make()};
+$('cg').onclick=()=>copy(gridText(),'Grid');
+$('cm').onclick=()=>copy(encode(S.masks[S.view],S.rows,S.cols),'Mask '+(S.view+1));
+$('ca').onclick=()=>copy(gridText()+'\n\n'+S.masks.map((m,i)=>`Mask ${i+1}: ${encode(m,S.rows,S.cols)}`).join('\n'),'Grid and all masks');
+let prev=null;
+const load=s=>{clearTimeout(timer);timer=0;S={...S,...s};fields();draw();save()};
+$('cp').onclick=async()=>{
+  if(timer)make();if(!S.grid)return;
+  const t=pack(S);if(await copy(t,'Full puzzle','bsaid'))return;
+  $('bk').value=S.bk=t;$('bk').select();$('bsaid').textContent='Copying was blocked. The full puzzle is in the box above, selected, so you can copy it by hand.';
+};
+$('bk').addEventListener('input',e=>{S.bk=e.target.value;$('bsaid').textContent='';save()});
+$('rs').onclick=()=>{
+  if(!S.bk.trim()){$('bsaid').textContent='Paste a full puzzle first.';return}
+  try{
+    const s=unpack(S.bk),{n,rows,cols,ov,texts,view,grid,masks}=S;
+    prev={n,rows,cols,ov,texts:[...texts],view,grid,masks,bk:S.bk};load({...s,view:0,bk:''});$('un').hidden=false;
+    $('bsaid').textContent=`Restored: ${s.n} ${s.n===1?'message':'messages'} in a ${s.rows}×${s.cols} grid.`;
+  }catch(e){$('bsaid').textContent=e.message}
+};
+$('un').onclick=()=>{if(!prev)return;load(prev);if(!S.grid)make();prev=null;$('un').hidden=true;$('bsaid').textContent='The previous puzzle is back.'};
+for(const id of['rg','rm'])$(id).addEventListener('input',e=>{S[id]=e.target.value;read();save()});
+const hot=window.claude?.hot;
+const start=d=>{
+  try{const o=d?.texts?d:JSON.parse(localStorage.getItem(KEY));if(o?.texts)S={...S,...o}}catch{}
+  fields();read();if(S.grid?.length===S.rows*S.cols&&S.masks.length===S.n)draw();else make();
+};
+hot?.snapshot?.(()=>S);
+if(hot?.ready)hot.ready(start);else start(hot?.data);
+}
+</script></body></html>
