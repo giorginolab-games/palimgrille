@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+message: "If you use Palimgrille or build on its method, please cite it as below."
+type: software
+title: "Palimgrille: many messages in one grid, each read through its own mask"
+authors:
+  - given-names: Toni
+    family-names: Giorgino
+    affiliation: GiorginoLab
+date-released: "2026-12-25"
+license: Apache-2.0
+url: "https://giorginolab-games.github.io/palimgrille/"
+repository-code: "https://github.com/giorginolab-games/palimgrille"
+abstract: >-
+  A generalization of the Cardan and turning grilles in which one grid of
+  letters holds several messages, each uncovered by its own mask. Masks may
+  share cells where their letters agree. Placements are sampled by dynamic
+  programming, and grids are packed by local search for a short common
+  supersequence.
+keywords:
+  - grille cipher
+  - Cardan grille
+  - steganography
+  - shortest common supersequence

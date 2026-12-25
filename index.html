@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- Copyright 2026 Toni Giorgino - GiorginoLab. SPDX-License-Identifier: Apache-2.0 -->
 <html lang="en"><head><meta charset="utf-8">
 <title>Palimgrille</title>
 <meta name="claude:search" content="A cipher generator that hides several messages in one grid of letters, each read through its own mask with holes. Set the number of messages, the grid size and the texts, then lay each mask over the grid, copy it, or read a pasted grid with a mask code. Copy the full puzzle, texts included, and restore it later. Bright yellow page with coloured cut-out cards. Also known as a Cardan grille, grille cipher or multi-message mask cipher.">
@@ -92,6 +93,7 @@ button:disabled{opacity:.55;cursor:default}.row{display:flex;flex-wrap:wrap;gap:
 <label>Mask code<input id="rm" spellcheck="false" autocomplete="off" placeholder="8x8:01a4…"></label></div>
 <p id="rout" aria-live="polite"></p>
 <p>This is a puzzle, not strong encryption. A mask reveals its message to anyone holding the grid, so send the two separately.</p>
+<footer style="margin-top:28px;padding-top:14px;border-top:1.5px solid var(--line);font-size:14px">Palimgrille by Toni Giorgino - GiorginoLab, 2026. <a href="https://github.com/giorginolab-games/palimgrille" style="color:inherit">Source code and how to cite</a>, Apache License 2.0.</footer>
 </section>
 <script>
 {

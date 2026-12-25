@@ -31,3 +31,12 @@ This is a puzzle, not encryption. Anyone holding the grid and a mask can read th
 ## Development
 
 Everything is in `index.html`, with no build step: open it in a browser. Run the tests with `node tests/logic.cjs`. Pushes to `main` deploy to GitHub Pages.
+
+## Credit and licence
+
+Created by Toni Giorgino - GiorginoLab. If you use Palimgrille or build on its method, please cite it: see `CITATION.cff`, or "Cite this repository" on GitHub.
+
+- Code: [Apache License 2.0](LICENSE). Redistributions must keep the attribution in [NOTICE](NOTICE).
+- The description of the method in this README: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+Copyright 2026 Toni Giorgino - GiorginoLab.
