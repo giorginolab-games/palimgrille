@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '../index.html'), 'utf8');
 const src = html.split('/*logic*/')[1].split('/*end*/')[0];
-const { build, pack, unpack, encode, decode, clean } = new Function(src + ';return{build,pack,unpack,encode,decode,clean}')();
+const { build, pack, unpack, encode, decode, clean, packer, embed, shape } = new Function(src + ';return{build,pack,unpack,encode,decode,clean,packer,embed,shape}')();
 
 const cases = [
   [['Meet me at midnight', 'The tree hides a key', 'Trust nobody here'], 8, 8],
@@ -24,4 +24,35 @@ assert.equal(build(['abcdef'], 4, 3), null);
 const good = pack({ n: 1, rows: 3, cols: 3, ov: 0, texts: ['abc'], ...build(['abc'], 9, 0) });
 for (const bad of ['', 'hello', good.slice(0, 60), good.replace('"abc"', '"abd"'), good.replace('"rows": 3', '"rows": 4')])
   assert.throws(() => unpack(bad));
+// Exact shortest common supersequence length, by dynamic programming over all prefixes.
+function exact(ms) {
+  const d = ms.map(m => m.length + 1), st = []; let n = 1;
+  for (const x of d) { st.push(n); n *= x; }
+  const D = new Uint16Array(n);
+  for (let k = 1; k < n; k++) {
+    const p = d.map((x, i) => Math.floor(k / st[i]) % x); let b = 1e4;
+    for (const c of new Set(p.flatMap((q, i) => q ? [ms[i][q - 1]] : []))) {
+      let q = k; p.forEach((v, i) => { if (v && ms[i][v - 1] === c) q -= st[i]; }); b = Math.min(b, D[q] + 1);
+    }
+    D[k] = b;
+  }
+  return D[n - 1];
+}
+for (const texts of [
+  ['Meet me at midnight', 'The tree hides a key'],
+  ['Meet me at midnight', 'The tree hides a key', 'Trust nobody here'],
+  ['Meet at noon', 'Bring the map', 'Trust no one', 'Leave by train'],
+  ['Meet at noon', 'Bring the map', 'Trust no one', 'Leave by train', 'Burn this note'],
+  ['same', 'same', ''], ['', ''],
+]) {
+  const msgs = texts.map(clean), best = exact(msgs), found = [];
+  for (let i = 0; i < 5; i++) {
+    const p = packer(msgs); p.step(1000); found.push(p.best.length);
+    const [r, c] = shape(p.best.length), x = embed(p.best, msgs, r * c);
+    assert(p.best.length >= best && p.best.length <= r * c);
+    x.masks.forEach((m, k) => { assert(m.every((v, j) => !j || v > m[j - 1])); assert.equal(m.map(q => x.grid[q]).join(''), msgs[k].join('')); });
+  }
+  console.log(`${msgs.flat().length} letters: minimum ${best}, found ${found.join(' ')}`);
+  assert(Math.min(...found) <= best + 1);
+}
 console.log('All tests passed');
